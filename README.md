@@ -1,64 +1,101 @@
 # Patchd EQ Manager
 
-A Windows .NET 10 WPF companion app for managing named parametric EQ presets and applying/copying EQ nodes in Patchd's local `store.json`.
+An unofficial Windows companion application for managing parametric EQ presets in Patchd.
 
-## Features in this starter build
+## Features
 
-- Import Equalizer APO / Peace-style `.txt` files, including the single-line format exported by many headphone EQ databases.
-- Import EQ text from the clipboard.
-- Parse preamp plus `ON`/`OFF` filters.
-- Edit filter type, frequency, gain, Q and enabled state.
-- Save, Save As, duplicate and delete named presets.
-- Export presets back to Equalizer APO text.
-- Read Patchd `selectableInputs` and their EQ bands.
-- Load an input channel's EQ into the editor.
-- Apply the current preset to an input channel (with confirmation and a Patchd-running check).
-- Copy an EQ node from one input channel to another.
-- Preserve non-EQ DSP nodes and unrelated top-level store fields.
-- Create a timestamped backup before every Patchd write.
+- Named EQ preset library.
+- Save, duplicate, rename and edit presets.
+- Import Equalizer APO and Peace EQ text files.
+- Import PEQ settings directly from the clipboard.
+- Compatible with common Squiglink and Hangout Audio EQ exports.
+- Frequency response visualization.
+- Individual frequency, gain and Q controls.
+- Full filter type names.
+- Multiple EQ nodes per channel.
+- Copy EQ settings between channels.
+- Support for selectable and fixed input channels.
+- Automatic Patchd restart when applying changes.
+- Configuration backups and restoration.
+- Experimental custom Patchd EQ labels.
 
-Presets are stored separately at:
-`%LOCALAPPDATA%\PatchdEQManager\presets.json`
+## Download
 
-## Build
+Two Windows x64 editions are available:
+
+| Edition | Requirements |
+| --- | --- |
+| Standalone | No additional .NET installation |
+| Lite | .NET 10 Desktop Runtime |
+
+Both editions are single-file executables.
+
+The standalone edition includes the .NET runtime and automatically extracts required native components.
+
+## Installation
+
+1. Download the desired executable from the Releases page.
+2. Launch the executable.
+3. Select a Patchd channel and EQ node.
+
+No installer is required.
+
+Presets, labels and backups are stored in the Windows local application data directory.
+
+## Importing EQ presets
+
+Export parametric EQ settings from a compatible headphone measurement website or Equalizer APO configuration.
+
+Example:
+
+    Preamp: -3.0 dB
+    Filter 1: ON LSC Fc 105 Hz Gain 3.0 dB Q 0.70
+    Filter 2: ON PK Fc 2500 Hz Gain -2.0 dB Q 1.00
+    Filter 3: ON HSC Fc 10000 Hz Gain -3.0 dB Q 0.70
+
+Use Import from Clipboard or Import Equalizer APO TXT.
+
+## Configuration safety
+
+Patchd EQ Manager modifies Patchd's saved mixer configuration.
+
+Configuration backups are created before modifications.
+
+Patchd may restart when applying an EQ. If Patchd remains running in the system tray, its process may be terminated after configuration stability checks and backups.
+
+This cannot guarantee preservation of unsaved in-memory changes.
+
+Configuration exports and backups may contain private account or device information. Do not share them publicly.
+
+## Known limitations
+
+- Imported preamp values are retained but are not automatically applied to Patchd.
+- Positive EQ gain may require manual attenuation to prevent clipping.
+- Experimental native EQ labels are not guaranteed to work.
+- Patchd output and bus EQ integration is not currently supported.
+- Changes to Patchd's internal configuration format may affect compatibility.
+- Frequency response visualization is an estimated filter response, not a live spectrum analyzer.
+
+## Building from source
 
 Requires Windows and the .NET 10 SDK.
 
-```powershell
-dotnet build .\PatchdEQManager.csproj -c Release
-dotnet run --project .\PatchdEQManager.csproj
-```
+    dotnet build PatchdEQManager.csproj -c Release
 
-## Patchd integration safety
+### Standalone executable
 
-1. Close Patchd before using **Apply preset** or **Copy channel EQ**.
-2. Select the actual `store.json` in `%APPDATA%\com.patchd.app`.
-3. The app creates `store.json.backup-YYYYMMDD-HHMMSS` before replacing the store.
-4. Reopen Patchd and verify the result on one test input before applying broadly.
+    dotnet publish PatchdEQManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false
 
-The app refuses to write if a process whose name contains `patchd` is running.
+### Lite executable
 
-## Known limitations / items requiring validation
+    dotnet publish PatchdEQManager.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:PublishTrimmed=false
 
-- The supplied store shows EQ as DSP `nodeType: 3`, with `bands` containing `id`, `type`, `frequency`, `gainDb`, `Q`, and `enabled`.
-- The numeric band type mapping `0=PK`, `1=LS`, `2=HS` is inferred from the supplied configuration and common EQ semantics. Validate on a disposable/test channel before relying on shelf types.
-- The supplied snapshot does not show a preamp field in the EQ node. Preamp is retained in the app's preset and Equalizer APO export, but is not applied to Patchd.
-- Current integration targets `selectableInputs`, because the supplied snapshot shows `dspRack` on those channels. Output and bus strip DSP layouts were not established by the supplied file.
-- Import parsing recognizes `PK`, `LS`, `HS`, `LP`, `HP`, `NO`, and `AP`; Patchd apply is enabled only for the three currently mapped types (`PK`, `LS`, `HS`). Unsupported filter types remain editable/exportable but cannot be applied.
-- The app edits the first EQ node (preferring the first non-empty EQ node) and leaves other DSP nodes untouched.
+## Disclaimer
 
-## Example supported input
+Patchd EQ Manager is an independent, unofficial companion application.
 
-```text
-Preamp: -13.7 dB Filter 1: ON PK Fc 20 Hz Gain 7.6 dB Q 1.700 Filter 2: ON PK Fc 44 Hz Gain 12.0 dB Q 0.500
-```
+It is not affiliated with, endorsed by, or maintained by the developers of Patchd.
 
-## v0.2 editor
-- Read-only response preview (48 kHz estimate; excludes preamp).
-- Color-coded cards with frequency, gain and Q sliders and numeric fields. Tab and Shift+Tab cycle numeric fields separately from mouse-focused sliders.
-- The experimental label checkbox is off by default. Export creates a separate store copy with an unverified `title` field on one EQ node; it does not modify the active store or establish whether Patchd displays the title. Treat exported store copies as private because they contain account/configuration metadata.
-- Imported or loaded EQ opens as a new unsaved preset; Save As assigns a distinct ID.
-- This source has not been compiled on Windows in the authoring environment.
+## License
 
-## v0.5
-Apply/copy/rack edits restart Patchd if running. Tray process may be terminated after a stability check and backups; unsaved memory state is not guaranteed. Label testing uses an unverified title property and saves label-original and label-test JSON separately. Restore replaces the entire store and backs up the current one. Backups: %LOCALAPPDATA%\PatchdEQManager\Backups.
+MIT License. See LICENSE for details.

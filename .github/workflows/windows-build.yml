@@ -1,0 +1,72 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build application
+        run: dotnet build PatchdEQManager.csproj -c Release
+
+      - name: Publish standalone executable
+        run: >
+          dotnet publish PatchdEQManager.csproj
+          -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:IncludeAllContentForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:PublishTrimmed=false
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o artifacts/standalone
+
+      - name: Publish lightweight executable
+        run: >
+          dotnet publish PatchdEQManager.csproj
+          -c Release -r win-x64
+          --self-contained false
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:IncludeAllContentForSelfExtract=true
+          -p:PublishTrimmed=false
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o artifacts/lite
+
+      - name: Prepare release executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release -Force
+          Copy-Item artifacts/standalone/PatchdEQManager.exe release/PatchdEQManager-win-x64.exe
+          Copy-Item artifacts/lite/PatchdEQManager.exe release/PatchdEQManager-win-x64-lite.exe
+          Copy-Item LICENSE release/LICENSE
+          Get-FileHash release/*.exe -Algorithm SHA256 |
+            Format-List |
+            Out-File release/SHA256.txt
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PatchdEQManager-win-x64
+          path: release/
+          if-no-files-found: error

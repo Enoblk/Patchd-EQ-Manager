@@ -56,8 +56,37 @@ public partial class MainWindow
             AddParameter(grid,0,"FREQ",f.FrequencyHz,20,20000,true,v=>f.FrequencyHz=v,"0.##");
             AddParameter(grid,1,"GAIN",f.GainDb,-24,24,false,v=>f.GainDb=v,"0.##");
             AddParameter(grid,2,"Q",f.Q,0.05,30,true,v=>f.Q=v,"0.###");
-            var types=new List<string>{"PK","LS","HS","LP","HP","NO","AP"};if(!types.Contains(f.Type))types.Add(f.Type);
-            var combo=new ComboBox {ItemsSource=types,SelectedItem=f.Type,Height=28,IsTabStop=false,Foreground=accent}; combo.SelectionChanged+=(_,_)=>{if(combo.SelectedItem is string type){f.Type=type;DrawResponse();}};stack.Children.Add(combo);
+            var types = new List<KeyValuePair<string, string>>
+            {
+                new("PK", "Peaking"),
+                new("LS", "Low Shelf"),
+                new("HS", "High Shelf"),
+                new("LP", "Low Pass"),
+                new("HP", "High Pass"),
+                new("NO", "Notch"),
+                new("AP", "All Pass")
+            };
+            if (!types.Any(t => t.Key == f.Type))
+                types.Add(new(f.Type, $"Unknown ({f.Type})"));
+            var combo = new ComboBox
+            {
+                ItemsSource = types,
+                DisplayMemberPath = "Value",
+                SelectedValuePath = "Key",
+                SelectedValue = f.Type,
+                Height = 28,
+                IsTabStop = false,
+                Foreground = accent
+            };
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedValue is string type)
+                {
+                    f.Type = type;
+                    DrawResponse();
+                }
+            };
+            stack.Children.Add(combo);
         }
         var add=new Button {Content="+ ADD BAND",Width=110,Height=190,IsTabStop=false};add.Click+=(_,_)=>ViewModel.AddFilterCommand.Execute(null);BandPanel.Children.Add(add);DrawResponse();
     }
@@ -105,7 +134,7 @@ public partial class MainWindow
                 var original = PatchdRestartService.Backup(path, "label-original");
                 var root = JsonNode.Parse(File.ReadAllText(original))!.AsObject();
                 var mixer = root["mixer"]!.AsObject(); var snap = JsonNode.Parse(mixer["snapshot"]!.GetValue<string>())!.AsObject();
-                var eq = snap["selectableInputs"]!.AsArray()[index]!["dspRack"]!.AsArray().OfType<JsonObject>().Single(n => n["nodeType"]?.GetValue<int>() == 3 && n["id"]?.GetValue<int>() == id);
+                var eq = PatchdStoreService.GetInput(snap, index)["dspRack"]!.AsArray().OfType<JsonObject>().Single(n => n["nodeType"]?.GetValue<int>() == 3 && n["id"]?.GetValue<int>() == id);
                 eq["title"] = label; mixer["snapshot"] = snap.ToJsonString();
                 var test = System.IO.Path.Combine(PatchdRestartService.BackupFolder, "label-test-" + Guid.NewGuid().ToString("N") + ".json");
                 File.WriteAllText(test, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

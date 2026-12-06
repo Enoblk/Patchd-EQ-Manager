@@ -32,24 +32,43 @@ public sealed class PatchdStoreService
     public List<PatchdChannel> LoadChannels(string path)
     {
         var snapshot = ReadSnapshot(path);
-        var channels = snapshot["selectableInputs"] as JsonArray
+        var inputs = snapshot["selectableInputs"] as JsonArray
             ?? throw new InvalidDataException("The Patchd snapshot has no selectableInputs array.");
-
         var result = new List<PatchdChannel>();
-        for (var i = 0; i < channels.Count; i++)
+        int visible = VisibleSelectableCount(snapshot, inputs);
+        for (int i = 0; i < visible; i++)
         {
-            if (channels[i] is not JsonObject channel)
-                continue;
-
-            var label = GetString(channel["customLabel"]);
-            var device = GetString(channel["deviceName"]);
-            var name = !string.IsNullOrWhiteSpace(label) ? label :
-                       !string.IsNullOrWhiteSpace(device) ? device : $"Input {i + 1}";
-
-            var count = FindEqNode(channel)?["bands"] is JsonArray bands ? bands.Count : 0;
-            result.Add(new PatchdChannel { Index = i, Name = name, EqBandCount = count });
+            if (inputs[i] is JsonObject channel)
+                AddChannel(result, channel, i, $"Input {i + 1}");
+        }
+        if (snapshot["fixedInputs"] is JsonArray fixedInputs)
+        {
+            for (int i = 0; i < fixedInputs.Count; i++)
+            {
+                if (fixedInputs[i] is not JsonObject channel) continue;
+                string fallback = GetInt(channel["sourceType"], -1) switch
+                {
+                    5 => "Desktop",
+                    2 => "Communications",
+                    _ => $"Fixed input {i + 1}"
+                };
+                AddChannel(result, channel, -1 - i, fallback);
+            }
         }
         return result;
+    }
+
+    private static int VisibleSelectableCount(JsonObject snapshot, JsonArray inputs) =>
+        Math.Clamp(GetInt(snapshot["selectableVisible"], inputs.Count), 0, inputs.Count);
+
+    private static void AddChannel(List<PatchdChannel> result, JsonObject channel, int key, string fallback)
+    {
+        var label = GetString(channel["customLabel"]);
+        var device = GetString(channel["deviceName"]);
+        string name = !string.IsNullOrWhiteSpace(label) ? label :
+            !string.IsNullOrWhiteSpace(device) ? device : fallback;
+        int count = FindEqNode(channel)?["bands"] is JsonArray bands ? bands.Count : 0;
+        result.Add(new PatchdChannel { Index = key, Name = name, EqBandCount = count });
     }
 
     public EqPreset LoadChannelEq(string path, int channelIndex, string name, int nodeId)
@@ -230,12 +249,18 @@ public sealed class PatchdStoreService
         return (root, snapshot, mixer);
     }
 
-    private static JsonObject GetInput(JsonObject snapshot, int index)
+    // Non-negative keys address selectableInputs; negative keys encode fixedInputs
+    // as -(array index + 1). Keys remain stable when selectableVisible changes.
+    internal static JsonObject GetInput(JsonObject snapshot, int index)
     {
-        var inputs = snapshot["selectableInputs"] as JsonArray
-            ?? throw new InvalidDataException("No selectableInputs array exists.");
-        if (index < 0 || index >= inputs.Count || inputs[index] is not JsonObject channel)
-            throw new ArgumentOutOfRangeException(nameof(index), "The selected input channel no longer exists.");
+        var fixedInput = index < 0;
+        var arrayName = fixedInput ? "fixedInputs" : "selectableInputs";
+        var inputs = snapshot[arrayName] as JsonArray
+            ?? throw new InvalidDataException($"No {arrayName} array exists.");
+        int slot = fixedInput ? -(index + 1) : index;
+        int count = fixedInput ? inputs.Count : VisibleSelectableCount(snapshot, inputs);
+        if (slot < 0 || slot >= count || inputs[slot] is not JsonObject channel)
+            throw new ArgumentOutOfRangeException(nameof(index), "The selected input channel is missing or hidden. Refresh channels.");
         return channel;
     }
 

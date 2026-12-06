@@ -1,7 +1,7 @@
 <Window x:Class="PatchdEQManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Title="Patchd EQ Manager" Height="910" Width="1320"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Title="Patchd EQ Manager — 0.6.0-alpha4" Height="910" Width="1320"
         MinHeight="760" MinWidth="1080" WindowStartupLocation="CenterScreen">
     <Grid Margin="18">
         <Grid.RowDefinitions>

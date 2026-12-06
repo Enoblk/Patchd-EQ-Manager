@@ -7,7 +7,6 @@ namespace PatchdEQManager.Services;
 
 internal static class PatchdRestartService
 {
-    private const string Exe = @"C:\Program Files\Patchd\patchd.exe";
     private static Process[] Running() => Process.GetProcessesByName("patchd");
     public static string BackupFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PatchdEQManager", "Backups");
     public static string Backup(string path, string kind)
@@ -31,8 +30,8 @@ internal static class PatchdRestartService
     {
         var processes = Running();
         if (processes.Length == 0) return write();
-        if (!File.Exists(Exe)) throw new InvalidOperationException("Verified Patchd executable not found.");
-        foreach (var p in processes) Verify(p);
+        var exe = DiscoverExecutable(processes);
+        foreach (var p in processes) Verify(p, exe);
         var backup = Backup(path, "before-restart");
         try
         {
@@ -55,7 +54,7 @@ internal static class PatchdRestartService
                 Backup(path, "before-terminate");
                 foreach (var p in Running())
                 {
-                    Verify(p);
+                    Verify(p, exe);
                     if (!p.HasExited) { p.Kill(); if (!p.WaitForExit(5000)) throw new InvalidOperationException("Patchd did not exit."); }
                 }
             }
@@ -66,24 +65,41 @@ internal static class PatchdRestartService
         {
             if (Running().Length == 0)
             {
-                try { Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(Exe)! }); }
+                try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! }); }
                 catch (Exception ex) { throw new InvalidOperationException($"Patchd relaunch failed. Original backup: {backup}. Launch manually. {ex.Message}", ex); }
             }
         }
     }
-    private static void Verify(Process p)
+    // Resolve the executable from the running instance, not a hardcoded installation directory.
+    // Refuse ambiguous instances or unexpected executable metadata before touching the mixer.
+    private static string DiscoverExecutable(Process[] processes)
     {
-        if (!p.HasExited && !string.Equals(p.MainModule?.FileName, Exe, StringComparison.OrdinalIgnoreCase))
+        var paths = processes.Where(p => !p.HasExited)
+            .Select(p => p.MainModule?.FileName ?? throw new InvalidOperationException("Cannot identify the running Patchd executable."))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (paths.Length != 1) throw new InvalidOperationException("Patchd installation is ambiguous or no longer running.");
+        var exe = Path.GetFullPath(paths[0]);
+        if (!File.Exists(exe) || !string.Equals(Path.GetFileName(exe), "patchd.exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Unexpected Patchd executable; refusing to restart.");
+        var info = FileVersionInfo.GetVersionInfo(exe);
+        if (!string.Equals(info.ProductName?.Trim(), "Patchd", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(info.FileDescription?.Trim(), "Patchd", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Cannot verify Patchd executable metadata; close Patchd manually before applying.");
+        return exe;
+    }
+    private static void Verify(Process p, string exe)
+    {
+        if (!p.HasExited && !string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Unexpected Patchd executable path; refusing to terminate.");
     }
     private static string Identity(string path, int index, int? nodeId)
     {
         var root = JsonNode.Parse(File.ReadAllText(path));
         var snap = JsonNode.Parse(root!["mixer"]!["snapshot"]!.GetValue<string>());
-        var channel = snap!["selectableInputs"]![index]!;
+        var channel = PatchdStoreService.GetInput(snap!.AsObject(), index);
         var node = nodeId.HasValue ? (channel["dspRack"] as JsonArray)?.OfType<JsonObject>().SingleOrDefault(n => n["id"]?.GetValue<int>() == nodeId && n["nodeType"]?.GetValue<int>() == 3) : null;
         if (nodeId.HasValue && node is null) throw new InvalidOperationException("Selected EQ node no longer exists.");
-        return string.Join("|", channel["deviceId"]?.ToString(), channel["deviceContainerId"]?.ToString(), channel["customLabel"]?.ToString(), nodeId?.ToString());
+        return string.Join("|", index, channel["sourceType"]?.ToString(), channel["deviceId"]?.ToString(), channel["deviceContainerId"]?.ToString(), channel["customLabel"]?.ToString(), nodeId?.ToString());
     }
     public static void ReplaceFromFile(string path, string source)
     {

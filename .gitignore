@@ -22,3 +22,18 @@ label-test*
 label-original*
 .env
 secrets.json
+
+# Private exports and release artifacts
+*.bundle
+*Audit*
+*before-restart*
+*before-terminate*
+*before-restore*
+*manual-original*
+*.pfx
+*.pem
+*.key
+.env.*
+artifacts/
+release/
+publish/
